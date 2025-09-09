@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aviator Hackbot</title>
+
+
+<style>
+    body {
+    margin: 0;
+    font-family: 'Arial Black', sans-serif;
+    background: linear-gradient(135deg, #1c1c1c, #4b0000);
+    color: white;
+}
+
+    .game-container {
+        position: relative;
+        width: 100%;
+        height: 400px;
+        background: linear-gradient(to bottom, rgba(46,0,0,0.9), rgba(26,0,0,0.9));
+        border: 3px solid #ff0000;
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 20px auto;
+        max-width: 800px;
+        box-shadow: 0 0 20px rgba(255, 0, 0, 0.8);
+    }
+    #coefficient {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 32px;
+        font-weight: bold;
+        color: #ffcc00;
+        text-shadow: 0 0 10px #ff0000;
+    }
+    #plane {
+        position: absolute;
+        font-size: 48px;
+        line-height: 1;
+    }
+    #trail {
+        position: absolute;
+        height: 4px;
+        background: linear-gradient(90deg, #ffcc00, rgba(255,204,0,0));
+        box-shadow: 0 0 10px #ffcc00;
+        transform-origin: left center;
+    }
+    .menu {
+        text-align: center;
+        margin-top: 15px;
+    }
+    .menu button {
+        padding: 10px 20px;
+        font-size: 16px;
+        border: none;
+        background: linear-gradient(45deg, #ff0000, #cc0000);
+        color: white;
+        cursor: pointer;
+        border-radius: 5px;
+        margin: 0 5px;
+        box-shadow: 0 0 10px rgba(255,0,0,0.7);
+        transition: transform 0.2s;
+    }
+    .menu button:hover:not(:disabled) {
+        transform: scale(1.05);
+    }
+    .menu button:disabled {
+        background: #440000;
+        cursor: default;
+        box-shadow: none;
+        transform: none;
+    }
+    .result-box {
+        display: none;
+        text-align: center;
+        padding: 15px;
+        background: rgba(0,0,0,0.8);
+        border-radius: 10px;
+        margin-top: 15px;
+        box-shadow: 0 0 15px rgba(255,0,0,0.8);
+    }
+    .result-box h3 {
+        margin: 0 0 10px 0;
+        color: #ffcc00;
+        text-shadow: 0 0 5px #ff0000;
+    }
+    .result-box a {
+        display: inline-block;
+        padding: 12px 20px;
+        background: linear-gradient(45deg,#ff0000,#cc0000);
+        color: white;
+        text-decoration: none;
+        border-radius: 5px;
+        box-shadow: 0 0 15px rgba(255,0,0,0.8);
+    }
+    .flash {
+        animation: flashEffect 0.5s ease-out;
+    }
+    @keyframes flashEffect {
+        0% { background-color: rgba(255, 215, 0, 0.5); box-shadow: 0 0 40px gold inset; }
+        100% { background-color: transparent; box-shadow: none; }
+    }
+    #signalText {
+        margin: 15px 0;
+        font-size: 20px;
+        color: #ffcc00;
+        text-shadow: 0 0 5px #ff0000;
+        font-weight: bold;
+        text-align: center;
+    }
+</style>
+</head>
+<body>
+
+<h2 style="text-align:center;color:#ffcc00;text-shadow:0 0 10px #ff0000;">
+   Essayez comment fonctionne le système ! 💰
+</h2>
+
+<div class="game-container" id="gameContainer">
+    <div id="coefficient">1.00x</div>
+    <div id="trail"></div>
+    <div id="plane">🚀</div>
+</div>
+
+<div class="menu" id="menuArea">
+    <button id="getSignalBtn">Recevoir le signal</button>
+    <button id="startBtn" disabled>Commencer</button>
+    <button id="cashoutBtn" disabled>Réclamez vos gains</button>
+</div>
+
+<div id="signalText"></div>
+
+<div class="result-box" id="resultBox">
+    <h3 id="resultMessage"></h3>
+    <a tracker id="telegramBtn" href="https://t.me/+kc8QjvB_nGE5NmEy" target="_blank" style="display:none;">
+        📲 Obtenez le système dans Telegram
+    </a>
+</div>
+
+<script>
+    const plane = document.getElementById('plane');
+    const trail = document.getElementById('trail');
+    const coefElem = document.getElementById('coefficient');
+    const startBtn = document.getElementById('startBtn');
+    const cashoutBtn = document.getElementById('cashoutBtn');
+    const getSignalBtn = document.getElementById('getSignalBtn');
+    const signalText = document.getElementById('signalText');
+    const resultBox = document.getElementById('resultBox');
+    const resultMessage = document.getElementById('resultMessage');
+    const telegramBtn = document.getElementById('telegramBtn');
+    const gameContainer = document.getElementById('gameContainer');
+
+    const FIXED_BET = 10000; // 💰 стартовая сумма (тенге)
+
+    let flying = false;
+    let interval;
+    let posX = 10;
+    let posY = 70;
+
+    let signalCoef = null;
+    let currentCoef = 1.00;
+    let stopCoef = 10;
+
+    function getRandomCoefficient(min, max) {
+        return (Math.random() * (max - min) + min);
+    }
+
+    function updatePosition(coef) {
+        posX += 0.5;
+        posY -= 0.2;
+        plane.style.left = posX + '%';
+        plane.style.top = posY + '%';
+        const trailWidth = (posX - 10) * (gameContainer.offsetWidth / 100);
+        trail.style.width = trailWidth + 'px';
+        trail.style.top = plane.offsetTop + plane.offsetHeight / 2 + 'px';
+        coefElem.textContent = coef.toFixed(2) + "x";
+    }
+
+    function startGame() {
+        resultBox.style.display = "none";
+        flying = true;
+        cashoutBtn.disabled = false;
+        startBtn.disabled = true;
+        getSignalBtn.style.display = "none";
+
+        currentCoef = 1.00;
+        posX = 10;
+        posY = 70;
+        plane.style.top = posY + '%';
+        plane.style.left = posX + '%';
+        coefElem.textContent = currentCoef.toFixed(2) + "x";
+
+        trail.style.left = posX + '%';
+        trail.style.top = posY + '%';
+        trail.style.width = '0px';
+
+        interval = setInterval(() => {
+            currentCoef += 0.05;
+            updatePosition(currentCoef);
+            if (currentCoef >= stopCoef) {
+                endGame(false);
+            }
+        }, 100);
+    }
+
+    function endGame(cashedOut) {
+        flying = false;
+        clearInterval(interval);
+        cashoutBtn.disabled = true;
+        startBtn.disabled = true;
+
+        if (cashedOut) {
+            const winSum = (FIXED_BET * currentCoef).toFixed(0);
+            resultMessage.textContent = `🎉 Tu as gagné: ${winSum} XOF`;
+            gameContainer.classList.add('flash');
+            setTimeout(() => gameContainer.classList.remove('flash'), 500);
+        } else {
+            resultMessage.textContent = "😔 L'avion s'est envolé! Réessayez.";
+        }
+        resultBox.style.display = "block";
+        telegramBtn.style.display = "inline-block";
+    }
+
+    getSignalBtn.addEventListener('click', () => {
+        signalCoef = getRandomCoefficient(2, 9);
+        stopCoef = 10;
+        signalText.textContent = `Arrêter l'avion à ${signalCoef.toFixed(2)}x`;
+        getSignalBtn.style.display = "none";
+        startBtn.disabled = false;
+        cashoutBtn.disabled = true;
+        resultBox.style.display = "none";
+        telegramBtn.style.display = "none";
+        coefElem.textContent = "1.00x";
+        posX = 10;
+        posY = 70;
+        plane.style.top = posY + '%';
+        plane.style.left = posX + '%';
+        trail.style.width = '0px';
+    });
+
+    startBtn.addEventListener('click', () => {
+        if (!flying && signalCoef !== null) {
+            startGame();
+        }
+    });
+
+    cashoutBtn.addEventListener('click', () => {
+        if (flying) {
+            endGame(true);
+        }
+    });
+
+    telegramBtn.addEventListener('click', () => {
+        fbq('track', 'Lead');
+    });
+
+    window.onload = () => {
+        coefElem.textContent = "1.00x";
+        getSignalBtn.style.display = "inline-block";
+        startBtn.disabled = true;
+        cashoutBtn.disabled = true;
+        signalText.textContent = "";
+        resultBox.style.display = "none";
+        telegramBtn.style.display = "none";
+        posX = 10;
+        posY = 70;
+        plane.style.top = posY + '%';
+        plane.style.left = posX + '%';
+        trail.style.width = '0px';
+    };
+</script>
+
+</body>
+</html>
